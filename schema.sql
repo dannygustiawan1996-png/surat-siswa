@@ -73,7 +73,9 @@ create view requests_public as
     case when type = 'IZIN_KLINIK' then data->>'lamaIstirahat' end as klinik_lama_istirahat,
     case when type = 'IZIN_KLINIK' then data->>'jenisObat' end as klinik_jenis_obat,
     data->>'feedbackAt' as feedback_at,
-    case when type <> 'IZIN_KLINIK' then data->>'completedAt' end as completed_at
+    case when type <> 'IZIN_KLINIK' then data->>'completedAt' end as completed_at,
+    -- true kalau PDF surat masih tersedia untuk diunduh siswa (tabel surat_pdf)
+    exists (select 1 from surat_pdf sp where sp.request_id = requests.id) as ada_pdf
   from requests;
 -- Catatan: catatanKlinik SENGAJA TIDAK diekspos di sini -- itu bisa berisi
 -- catatan sensitif klinik (mis. "perlu dirujuk", "diduga pura-pura sakit")

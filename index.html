@@ -1625,7 +1625,7 @@
         namaLengkap: row.nama_lengkap, namaSiswa: row.klinik_nama_siswa, namaPengaju: row.klinik_nama_pengaju,
         kelasAsrama: row.klinik_kelas_asrama, keluhan: row.klinik_keluhan, peranPengaju: row.klinik_peran_pengaju,
         diagnosa: row.klinik_diagnosa, lamaIstirahat: row.klinik_lama_istirahat, jenisObat: row.klinik_jenis_obat,
-        feedbackAt: row.feedback_at, completedAt: row.completed_at
+        feedbackAt: row.feedback_at, completedAt: row.completed_at, adaPdf: row.ada_pdf === true
       }
     };
   }
@@ -2001,11 +2001,9 @@
           var pickupHtml = (r.status === 'selesai' && !isRekom && !isKlinik)
             ? ((r.data && r.data.completedAt) ? '<div class="pickup-card">' + escapeHtml(tt('suratSelesaiInfo')(formatDateTimeFull(r.data.completedAt), durasiSejakPengajuan(r.submittedAt, r.data.completedAt))) + '</div>' : '') +
               '<div class="pickup-card">' + escapeHtml(tt('pengambilanInfo')) + '</div>' +
-              ((LETTER_TYPES[r.type] && LETTER_TYPES[r.type].generator && !LETTER_TYPES[r.type].manualAmbil)
-                ? (pengajuanLama(r)
-                  ? '<div class="pickup-card">' + escapeHtml(ut('lamaInfo')) + '</div>'
-                  : '<button type="button" class="btn-outline" data-unduhkode="' + escapeHtml(r.id) + '" style="margin-top:8px">' + escapeHtml(ut('tombolHasil')) + '</button>')
-                : '')
+              ((LETTER_TYPES[r.type] && LETTER_TYPES[r.type].generator && !LETTER_TYPES[r.type].manualAmbil && r.data && r.data.adaPdf)
+                ? '<button type="button" class="btn-outline" data-unduhkode="' + escapeHtml(r.id) + '" style="margin-top:8px">' + escapeHtml(ut('tombolHasil')) + '</button>'
+                : '<div class="pickup-card">' + escapeHtml(ut('lamaInfo')) + '</div>')
             : '';
           var buktiHtml = buktiCekStatusHtml(r);
           var klinikInfoHtml = isKlinik ? '<div class="pickup-card">' + escapeHtml(r.status === 'selesai' ? tt('klinikSelesaiInfo') : tt('klinikBaruInfo')) + '</div>' : '';
@@ -2098,7 +2096,7 @@
       '<div class="field"><input class="field-input" id="statusQuery" type="text" placeholder="' + escapeHtml(tt('statusPlaceholder')) + '" value="' + escapeHtml(S.statusQuery) + '"></div>' +
       '<button class="btn-primary" id="searchStatusBtn" style="margin-top:12px">' + escapeHtml(tt('cari')) + '</button>' +
       '<div class="stack" style="margin-top:16px">' + resultsHtml + '</div>' +
-      renderUnduhCard();
+      ((results || []).some(function (r) { return r.data && r.data.adaPdf && LETTER_TYPES[r.type] && !LETTER_TYPES[r.type].manualAmbil; }) ? renderUnduhCard() : '');
   }
 
   function renderAdminGate() {
@@ -5337,7 +5335,7 @@
       tombolHasil: 'Unduh softcopy (PDF)',
       pilih: function (n) { return 'Ditemukan ' + n + ' surat atas data ini. Pilih surat yang ingin diunduh (isi juga Kode Pengajuan supaya langsung ke surat yang dimaksud):'; },
       unduhSatu: 'Unduh',
-      lamaInfo: 'ℹ️ Fitur unduh PDF berlaku untuk pengajuan terbaru. Pengajuan ini termasuk pengajuan lama yang belum tersinkron, jadi silakan ambil suratnya di Teacher Lounge (TL).'
+      lamaInfo: 'ℹ️ Surat ini tidak tersedia untuk diunduh. Silakan ambil suratnya di Teacher Lounge (TL).',
     },
     en: {
       judul: 'Download Letter (PDF)',
@@ -5353,7 +5351,7 @@
       tombolHasil: 'Download softcopy (PDF)',
       pilih: function (n) { return n + ' letters were found for these details. Choose the letter to download (fill in the Request Code to go straight to a specific letter):'; },
       unduhSatu: 'Download',
-      lamaInfo: 'ℹ️ PDF download is available for newer requests. This is an older request that has not been synced yet, so please collect your letter at the Teacher Lounge (TL).'
+      lamaInfo: 'ℹ️ This letter is not available for download. Please collect it at the Teacher Lounge (TL).',
     }
   };
   function unduhFileSurat(f) { simpanBlob(base64ToBlob(f.pdf_base64, 'application/pdf'), f.nama_file || ('Surat-' + f.request_id + '.pdf')); }
