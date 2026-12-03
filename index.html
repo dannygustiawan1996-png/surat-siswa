@@ -1645,19 +1645,48 @@
       data: req.data
     };
   }
+  // Supabase mengirim maksimal 1.000 baris per permintaan -> ambil per halaman sampai habis.
+  async function ambilSemuaBaris(buatQuery) {
+    var semua = [], dari = 0, LANGKAH = 1000;
+    for (;;) {
+      var res = await buatQuery().range(dari, dari + LANGKAH - 1);
+      if (res.error) return { error: res.error, data: semua };
+      var data = res.data || [];
+      semua = semua.concat(data);
+      if (data.length < LANGKAH) return { data: semua };
+      dari += LANGKAH;
+    }
+  }
   async function getRequestsPublic() {
     try {
-      var res = await sb.from('requests_public').select('*');
+      var res = await ambilSemuaBaris(function () { return sb.from('requests_public').select('*').order('submitted_at', { ascending: false }).order('id'); });
       if (res.error) { console.error(res.error); return []; }
       return res.data.map(mapPublicRow);
     } catch (e) { console.error(e); return []; }
   }
   async function getRequestsAdmin() {
     try {
-      var res = await sb.from('requests').select('*').order('submitted_at', { ascending: false });
+      var res = await ambilSemuaBaris(function () { return sb.from('requests').select('*').order('submitted_at', { ascending: false }).order('id'); });
       if (res.error) { console.error(res.error); return []; }
       return res.data.map(mapFullRow);
     } catch (e) { console.error(e); return []; }
+  }
+  // Cek Status: cari langsung di database (kode atau nama), bukan memuat semua pengajuan.
+  async function cariStatusPublik(q) {
+    var aman = String(q || '').replace(/[,()*"\\]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!aman) return [];
+    try {
+      var res = await sb.from('requests_public').select('*')
+        .or('id.ilike."*' + aman + '*",nama_lengkap.ilike."*' + aman + '*"')
+        .order('submitted_at', { ascending: false }).limit(300);
+      if (res.error) throw res.error;
+      return (res.data || []).map(mapPublicRow);
+    } catch (e) {
+      console.error(e);
+      var all = await getRequestsPublic(); // cadangan: saring di browser
+      var k = aman.toLowerCase();
+      return all.filter(function (r) { return r.id.toLowerCase().indexOf(k) !== -1 || (r.data.namaLengkap || '').toLowerCase().indexOf(k) !== -1; });
+    }
   }
   async function insertRequest(req) {
     try {
@@ -3405,10 +3434,7 @@
   async function runStatusSearch() {
     var q = S.statusQuery.trim().toLowerCase();
     if (!q) { S.statusResults = []; return; }
-    var all = await getRequestsPublic();
-    S.statusResults = all.filter(function (r) {
-      return r.id.toLowerCase().indexOf(q) !== -1 || (r.data.namaLengkap || '').toLowerCase().indexOf(q) !== -1;
-    });
+    S.statusResults = await cariStatusPublik(S.statusQuery.trim());
   }
   function attachCekStatus() {
     attachUnduhCard();
