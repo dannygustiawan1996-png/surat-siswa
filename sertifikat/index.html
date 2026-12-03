@@ -3114,7 +3114,9 @@ function downloadPdf(recs,mode,btn){
         var im=document.createElement('img');
         im.src='data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(x)));
         im.className=sv.getAttribute('class')||'';
-        im.style.cssText='width:'+box.width+'px;height:'+box.height+'px;display:'+(cs.display==='inline'?'inline-block':cs.display)+';vertical-align:'+cs.verticalAlign;
+        // margin ikut disalin (QR ditengahkan lewat CSS ".ver svg{margin:0 auto 6px}" yang tidak berlaku untuk <img>)
+        im.style.cssText='width:'+box.width+'px;height:'+box.height+'px;display:'+(cs.display==='inline'?'inline-block':cs.display)+';vertical-align:'+cs.verticalAlign+
+          ';margin:'+cs.marginTop+' '+(cs.display==='block'?'auto':cs.marginRight)+' '+cs.marginBottom+' '+(cs.display==='block'?'auto':cs.marginLeft);
         sv.parentNode.replaceChild(im,sv);
       });
       var imgs=[].slice.call(el.querySelectorAll('img'));
