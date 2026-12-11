@@ -612,9 +612,16 @@
   // Tujuan surat visa. Taiwan tidak punya kedutaan di Indonesia: urusan visa lewat Taipei Economic and Trade Office (TETO).
   var KANTOR_VISA_KHUSUS = { 'Taiwan': 'Taipei Economic and Trade Office' };
   var NEGARA_TANPA_KEDUTAAN = ['Hong Kong', 'Macau'];
+  // Nama resmi kedutaan yang berbeda dari "Embassy of <nama negara pendek>". Isi surat tetap memakai nama pendek.
+  var NAMA_RESMI_KEDUTAAN = {
+    'China': "Embassy of the People's Republic of China",
+    'South Korea': 'Embassy of the Republic of Korea',
+    'the United Kingdom': 'British Embassy'
+  };
   function kantorVisa(input) {
     var info = negaraInfo(input);
     if (info.parts.length === 1 && KANTOR_VISA_KHUSUS[info.parts[0].en]) return KANTOR_VISA_KHUSUS[info.parts[0].en];
+    if (info.parts.length === 1 && NAMA_RESMI_KEDUTAAN[info.parts[0].en]) return NAMA_RESMI_KEDUTAAN[info.parts[0].en];
     return 'Embassy of ' + info.en;
   }
   // Peringatan untuk admin kalau isian negara di Surat Visa perlu dicek manual.
@@ -625,6 +632,7 @@
     var sama = info.en === String(isi).trim();
     if (info.known && info.parts.length === 1) {
       if (KANTOR_VISA_KHUSUS[info.en]) return '<p class="hint" style="margin:4px 0 0">Tujuan surat: <strong>' + escapeHtml(KANTOR_VISA_KHUSUS[info.en]) + '</strong> (' + escapeHtml(info.en) + ' tidak punya kedutaan di Indonesia; isian siswa: ' + escapeHtml(isi) + ')</p>';
+      if (NAMA_RESMI_KEDUTAAN[info.en]) return '<p class="hint" style="margin:4px 0 0">Tujuan surat: <strong>' + escapeHtml(NAMA_RESMI_KEDUTAAN[info.en]) + '</strong> (nama resmi kedutaan; isian siswa: ' + escapeHtml(isi) + ')</p>';
       if (NEGARA_TANPA_KEDUTAAN.indexOf(info.en) >= 0) return '<p class="hint" style="margin:4px 0 0;color:var(--color-red)">&#9888; Cek tujuan surat: ' + escapeHtml(info.en) + ' tidak punya kedutaan sendiri, "Embassy of ' + escapeHtml(info.en) + '" perlu diganti manual (isian siswa: ' + escapeHtml(isi) + ')</p>';
       return sama ? '' :'<p class="hint" style="margin:4px 0 0">Negara di surat: <strong>' + escapeHtml(info.en) + '</strong> (isian siswa: ' + escapeHtml(isi) + ')</p>';
     }
