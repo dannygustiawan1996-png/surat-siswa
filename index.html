@@ -2038,7 +2038,7 @@
           var pickupHtml = (r.status === 'selesai' && !isRekom && !isKlinik)
             ? ((r.data && r.data.completedAt) ? '<div class="pickup-card">' + escapeHtml(tt('suratSelesaiInfo')(formatDateTimeFull(r.data.completedAt), durasiSejakPengajuan(r.submittedAt, r.data.completedAt))) + '</div>' : '') +
               '<div class="pickup-card">' + escapeHtml(tt('pengambilanInfo')) + '</div>' +
-              ((LETTER_TYPES[r.type] && LETTER_TYPES[r.type].generator && !LETTER_TYPES[r.type].manualAmbil && r.data && r.data.adaPdf)
+              ((LETTER_TYPES[r.type] && LETTER_TYPES[r.type].generator && r.data && r.data.adaPdf)
                 ? '<button type="button" class="btn-outline" data-unduhkode="' + escapeHtml(r.id) + '" style="margin-top:8px">' + escapeHtml(ut('tombolHasil')) + '</button>'
                 : '<div class="pickup-card">' + escapeHtml(ut('lamaInfo')) + '</div>')
             : '';
@@ -2133,7 +2133,7 @@
       '<div class="field"><input class="field-input" id="statusQuery" type="text" placeholder="' + escapeHtml(tt('statusPlaceholder')) + '" value="' + escapeHtml(S.statusQuery) + '"></div>' +
       '<button class="btn-primary" id="searchStatusBtn" style="margin-top:12px">' + escapeHtml(tt('cari')) + '</button>' +
       '<div class="stack" style="margin-top:16px">' + resultsHtml + '</div>' +
-      ((results || []).some(function (r) { return r.data && r.data.adaPdf && LETTER_TYPES[r.type] && !LETTER_TYPES[r.type].manualAmbil; }) ? renderUnduhCard() : '');
+      ((results || []).some(function (r) { return r.data && r.data.adaPdf && LETTER_TYPES[r.type]; }) ? renderUnduhCard() : '');
   }
 
   function renderAdminGate() {
@@ -3136,7 +3136,7 @@
         '<button class="btn-primary" id="copyLetterBtn">Salin Teks Surat</button>' +
         '<button class="btn-primary" id="printLetterBtn" style="margin-top:8px">Cetak Surat (Kop + TTD + Cap)</button>' +
         '<button class="btn-outline" id="wordLetterBtn" style="margin-top:8px">Unduh Word (untuk kertas kop, tanpa TTD/cap)</button>' +
-        (manualAmbil ? '' : '<div style="margin-top:14px;padding-top:12px;border-top:1px solid #E5DECB">' +
+        (manualAmbil ? softcopyManualHtml(req) : '<div style="margin-top:14px;padding-top:12px;border-top:1px solid #E5DECB">' +
           '<p class="field-label" style="margin:0 0 4px">Softcopy untuk siswa</p>' +
           pdfInfoHtml(req) +
           '<button class="btn-primary" id="terbitPdfBtn">' + ((S.pdfInfo && S.pdfInfo[req.id]) ? 'Terbitkan ulang PDF' : 'Terbitkan PDF untuk siswa') + '</button>' +
@@ -4710,6 +4710,29 @@
       } catch (e) { alert(e && e.message || e); }
       render();
     });
+    var upManual = document.getElementById('unggahPdfManual');
+    if (upManual) upManual.addEventListener('change', async function () {
+      var f = upManual.files && upManual.files[0];
+      upManual.value = '';
+      if (!f) return;
+      if (!/pdf$/i.test(f.type || '') && !/\.pdf$/i.test(f.name || '')) { alert('File harus PDF.'); return; }
+      if (f.size > PDF_MANUAL_MAKS) { alert('PDF terlalu besar (maks. 3 MB). Kecilkan dulu, misalnya simpan ulang/compress PDF.'); return; }
+      var req = S.requests.find(function (r) { return r.id === S.adminSelectedId; });
+      if (!req) return;
+      if (!confirm('Unggah "' + f.name + '" untuk ' + (req.data.namaLengkap || req.id) + '?\n\nSiswa bisa mengunduhnya di Cek Status, dan status pengajuan menjadi Selesai.')) return;
+      try {
+        var b64 = await new Promise(function (ok, no) {
+          var fr = new FileReader();
+          fr.onload = function () { ok(String(fr.result).split(',')[1] || ''); };
+          fr.onerror = function () { no(new Error('File tidak bisa dibaca.')); };
+          fr.readAsDataURL(f);
+        });
+        if (atob(b64.slice(0, 8)).indexOf('%PDF') !== 0) throw new Error('Isi file bukan PDF yang valid.');
+        await unggahPdfManual(req, b64);
+        alert('PDF terunggah. Siswa sekarang bisa mengunduhnya di Cek Status.');
+      } catch (e) { alert('Gagal mengunggah: ' + (e && e.message || e)); }
+      render();
+    });
     var hapusBtn = document.getElementById('hapusPdfBtn');
     if (hapusBtn) hapusBtn.addEventListener('click', async function () {
       if (!confirm('Hapus PDF surat ini dari server? Siswa tidak bisa mengunduhnya lagi sampai diterbitkan ulang.')) return;
@@ -5224,6 +5247,40 @@
     if (berubah) {
       var r2 = await updateRequest(copy);
       if (!r2.ok) throw new Error('PDF sudah terbit, tapi status/catatan gagal disimpan: ' + r2.error);
+      replaceReq(copy);
+    }
+  }
+  // ---- PDF yang dibuat di luar web (mis. Transkrip): admin unggah file jadi, siswa unduh di Cek Status.
+  var PDF_MANUAL_MAKS = 3 * 1024 * 1024;
+  function softcopyManualHtml(req) {
+    var ada = S.pdfInfo && S.pdfInfo[req.id];
+    return '<div style="margin-top:14px;padding-top:12px;border-top:1px solid #E5DECB">' +
+      '<p class="field-label" style="margin:0 0 4px">Softcopy untuk siswa (unggah PDF jadi)</p>' +
+      pdfInfoHtml(req) +
+      '<label class="btn-primary" style="display:block;text-align:center;cursor:pointer;margin-top:6px">' + (ada ? 'Ganti PDF' : 'Unggah PDF') +
+        '<input type="file" id="unggahPdfManual" accept="application/pdf,.pdf" style="display:none"></label>' +
+      '<p class="hint" style="margin:6px 0 0">PDF maks. 3 MB. Siswa mengunduhnya di Cek Status (kode + email), status jadi Selesai. Terhapus otomatis 14 hari setelah pertama diunduh, atau 30 hari kalau tidak pernah diunduh.</p>' +
+      (ada ? '<button type="button" class="btn-text" id="hapusPdfBtn" style="color:var(--color-red)">Hapus PDF dari server</button>' : '') +
+    '</div>';
+  }
+  async function unggahPdfManual(req, b64) {
+    var t = LETTER_TYPES[req.type] || {};
+    var nama = ((t.shortLabel || req.type) + ' - ' + ((req.data || {}).namaLengkap || '') + ' - ' + req.id).replace(/[\\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
+    var now = new Date().toISOString();
+    var res = await sb.from('surat_pdf').upsert({
+      request_id: req.id, nama_file: nama, pdf_base64: b64, created_at: now,
+      first_download_at: null, last_download_at: null, download_count: 0
+    });
+    if (res.error) throw new Error(res.error.message);
+    S.pdfInfo = S.pdfInfo || {};
+    S.pdfInfo[req.id] = { request_id: req.id, created_at: now, first_download_at: null, last_download_at: null, download_count: 0 };
+    var copy = cloneReq(req), berubah = false;
+    if (copy.status !== 'selesai') { copy.status = 'selesai'; copy.data.completedAt = copy.data.completedAt || now; berubah = true; }
+    var lama = (copy.adminNote || '').trim();
+    if (lama.indexOf(CATATAN_TERBIT) !== 0) { copy.adminNote = lama ? CATATAN_TERBIT + '\n\n' + lama : CATATAN_TERBIT; berubah = true; }
+    if (berubah) {
+      var r2 = await updateRequest(copy);
+      if (!r2.ok) throw new Error('PDF terunggah, tapi status/catatan gagal disimpan: ' + r2.error);
       replaceReq(copy);
     }
   }
