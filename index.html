@@ -125,6 +125,10 @@
   .prapen-lang { background: none; border: 1px solid var(--color-brass); color: var(--color-brass); border-radius: 20px; padding: 3px 12px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 1px; margin-right: 26px; }
   body.prapen-noscroll { overflow: hidden; }
 
+  /* ---------- Catatan untuk siswa ---------- */
+  .catatan-template { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .catatan-template .fin-btn { background: #F8F4EA; border-color: #E5DECB; color: inherit; }
+
   /* ---------- Bukti pembayaran ---------- */
   .bukti-overlay { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; padding: 16px; }
   .bukti-box { background: #fff; border-radius: 10px; width: min(900px, 100%); max-height: 94vh; display: flex; flex-direction: column; overflow: hidden; }
@@ -2274,6 +2278,7 @@
             '<span>' + escapeHtml(formatDateShortAdmin(r.submittedAt)) + '</span>' +
           '</div>' +
           (r.status === 'lunas' && r.data.disetujuiAt ? '<div class="hint" style="margin-top:4px;">Disetujui &middot; siap kirim</div>' : '') +
+          ((r.data.catatanSiswa && String(r.data.catatanSiswa).trim()) ? '<div class="hint" style="margin-top:4px;">&#128172; Ada permintaan siswa' + (r.adminNote ? ' &middot; sudah dibalas' : ' &middot; <strong>belum dibalas</strong>') + '</div>' : '') +
           (r.status === 'selesai' && r.data.completedAt ? '<div class="hint" style="margin-top:4px;">Selesai' + escapeHtml(formatDateShortAdmin(r.data.completedAt)) + ' &middot; lama: ' + escapeHtml(formatDurationLong(new Date(r.data.completedAt) - new Date(r.submittedAt)) || '-') + '</div>'
             : (r.status === 'selesai' && r.tanggalSurat ? '<div class="hint" style="margin-top:4px;">Perkiraan selesai ' + escapeHtml(formatDateShort(r.tanggalSurat)) + ' &middot; lama ' + escapeHtml(estimateDays(r.submittedAt, r.tanggalSurat)) + ' (dari Tanggal Surat)</div>' : '')) +
         '</button>';
@@ -3177,7 +3182,7 @@
         '<label class="field"><span class="field-label">Ubah Status</span>' +
           '<select id="statusSelect" class="field-input">' + statusOptionsHtml + '</select>' +
         '</label>' +
-        '<label class="field"><span class="field-label">Catatan Admin</span><textarea class="field-input" id="adminNoteInput" rows="2">' + escapeHtml(req.adminNote || '') + '</textarea></label>'
+        catatanSiswaCardHtml(req)
       )) +
       actionCardHtml +
       (req.data.feedbackAt ? '<div class="card"><p class="field-label">Feedback Siswa</p>' +
@@ -4648,7 +4653,59 @@
     '</details>';
   }
 
+  // ---------- Catatan untuk siswa (tampil di Cek Status) ----------
+  var TEMPLATE_CATATAN = [
+    { label: 'Permintaan tidak bisa dipenuhi', teks: 'Mohon maaf, permintaan tambahan pada catatanmu belum bisa kami penuhi karena surat mengikuti format standar sekolah. Surat tetap kami buat dengan format standar.\nSorry, the additional request in your note cannot be fulfilled because letters follow the school\'s standard format. Your letter will still be issued in the standard format.' },
+    { label: 'Bahasa surat', teks: 'Surat dibuat dalam bahasa Inggris sesuai format standar sekolah; permintaan bahasa lain belum bisa kami penuhi.\nThe letter is issued in English following the school\'s standard format; other languages cannot be provided.' },
+    { label: 'Sebagian dipenuhi', teks: 'Sebagian permintaanmu sudah kami sesuaikan, sisanya mengikuti format standar sekolah.\nPart of your request has been accommodated; the rest follows the school\'s standard format.' },
+    { label: 'Permintaan dipenuhi', teks: 'Permintaanmu sudah kami sesuaikan di surat.\nYour request has been accommodated in the letter.' },
+    { label: 'Temui di TL', teks: 'Ada hal yang perlu dikonfirmasi. Silakan temui Pak Danny di Teacher Lounge (TL).\nSomething needs to be confirmed. Please see Mr. Danny at the Teacher Lounge (TL).' }
+  ];
+  function catatanSiswaCardHtml(req) {
+    var minta = String((req.data && req.data.catatanSiswa) || '').trim();
+    return '<div class="card catatan-card">' +
+      '<p class="field-label" style="margin-top:0">Catatan untuk siswa</p>' +
+      (minta ? '<div class="notice-card" style="margin:0 0 10px"><strong>Permintaan siswa:</strong> ' + escapeHtml(minta) + '</div>' : '') +
+      '<p class="hint" style="margin:0 0 6px">Tampil ke siswa di Cek Status. Pakai untuk menjawab permintaan yang tidak bisa (atau hanya sebagian bisa) dipenuhi.</p>' +
+      '<div class="catatan-template">' + TEMPLATE_CATATAN.map(function (t, i) {
+        return '<button type="button" class="fin-btn" data-templatecatatan="' + i + '">+ ' + escapeHtml(t.label) + '</button>';
+      }).join('') + '</div>' +
+      '<textarea class="field-input" id="adminNoteInput" rows="4" placeholder="Tulis catatan untuk siswa…">' + escapeHtml(req.adminNote || '') + '</textarea>' +
+      '<div style="display:flex;gap:8px;align-items:center;margin-top:8px">' +
+        '<button type="button" class="btn-outline" id="simpanCatatanBtn" style="width:auto;margin:0;padding:8px 16px">Simpan Catatan</button>' +
+        '<span class="hint" id="simpanCatatanInfo" style="margin:0"></span>' +
+      '</div>' +
+    '</div>';
+  }
+  function attachCatatanSiswa() {
+    var ta = document.getElementById('adminNoteInput');
+    if (!ta) return;
+    document.querySelectorAll('[data-templatecatatan]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var t = TEMPLATE_CATATAN[+b.getAttribute('data-templatecatatan')];
+        var isi = ta.value.replace(/\s+$/, '');
+        ta.value = isi ? isi + '\n\n' + t.teks : t.teks;
+        ta.focus();
+      });
+    });
+    var btn = document.getElementById('simpanCatatanBtn');
+    if (btn) btn.addEventListener('click', async function () {
+      var req = S.requests.find(function (r) { return r.id === S.adminSelectedId; });
+      if (!req) return;
+      var info = document.getElementById('simpanCatatanInfo');
+      btn.disabled = true; info.textContent = 'Menyimpan…';
+      var copy = cloneReq(req);
+      copy.adminNote = ta.value.trim();
+      var res = await updateRequest(copy);
+      btn.disabled = false;
+      if (!res.ok) { info.textContent = 'Gagal: ' + res.error; info.style.color = 'var(--color-red)'; return; }
+      replaceReq(copy);
+      info.style.color = '#2E7D5B'; info.textContent = '✓ Tersimpan, sudah tampil di Cek Status siswa.';
+    });
+  }
+
   function attachEditDataHandlers() {
+    attachCatatanSiswa();
     pastikanBuktiInfo();
     attachLihatBukti();
     var editBtn = document.getElementById('editDataBtn');
